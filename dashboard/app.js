@@ -1,4 +1,4 @@
-// Token Radar radar-3 — dashboard logic. Data comes from ../data.js (window.RADAR).
+// Token Radar radar-4 — dashboard logic. Data comes from ../data.js (window.RADAR).
 (function () {
   'use strict';
   var D = window.RADAR;
@@ -33,6 +33,7 @@
 
   var state = {
     view: 'board',
+    status: 'pre', // 'pre' = pre-token tab, 'live' = live-token tab
     q: '',
     cat: 'All',
     wlOnly: false,
@@ -40,7 +41,11 @@
     sortDir: 1,
     curveCat: 'Global',
     selectedSlug: null,
+    dtab: 'overview', // drawer tab: overview | model | farm
   };
+
+  var PRE_N = D.rows.filter(function (r) { return r.token_status === 'pre-token'; }).length;
+  var LIVE_N = D.rows.length - PRE_N;
 
   // ---- meta line + KPIs ----
   var meta = D.meta, k = D.kpis;
@@ -60,12 +65,12 @@
     return box;
   }
   var kpis = $('#kpis');
+  kpis.appendChild(kpi('Board split', PRE_N + '<span class="unit"> pre · </span>' + LIVE_N + '<span class="unit"> live</span>', 'pre-token ranked, live set aside'));
   kpis.appendChild(kpi('Median fitted multiple', k.medianMultiple.toFixed(4) + '<span class="unit">x</span>', 'across the 200-row board'));
   kpis.appendChild(kpi('Out-of-sample median APE', '<span class="warn">' + k.oosMedianApePct.toFixed(1) + '%</span>', '5-fold, n=' + D.validation.overall.n + ' launched'));
   kpis.appendChild(kpi('Within ±25% of actual', '<span class="good">' + k.oosWithin25Pct.toFixed(1) + '%</span>', 'of holdout predictions'));
   kpis.appendChild(kpi('Watchlist coverage', k.watchlistCovered + '<span class="unit"> / ' + k.watchlistTotal + '</span>', 'all watchlist protocols on the board'));
-  kpis.appendChild(kpi('#1 implied value', fmtShort(k.topImpliedUsd), k.topName));
-  // extra KPI row context is folded into the validation view; keep the strip at five.
+  kpis.appendChild(kpi('#1 pre-token implied', fmtShort(k.topPreTokenImpliedUsd), k.topPreTokenName + ' — launch radar headline'));
 
   // ---- view switching ----
   function showView(name) {
@@ -90,6 +95,19 @@
     if (h === 'board' || h === 'curve' || h === 'validation') showView(h);
   });
 
+  // ---- token-status tabs ----
+  $('#pre-count').textContent = '(' + PRE_N + ')';
+  $('#live-count').textContent = '(' + LIVE_N + ')';
+  document.querySelectorAll('.status-tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.status = b.dataset.status;
+      document.querySelectorAll('.status-tabs button').forEach(function (x) {
+        x.classList.toggle('active', x === b);
+      });
+      renderBoard();
+    });
+  });
+
   // ---- board ----
   var catFilter = $('#cat-filter');
   var cats = ['All'].concat(Array.from(new Set(D.rows.map(function (r) { return r.category; })) ).sort());
@@ -102,7 +120,9 @@
 
   function filteredRows() {
     var q = state.q.trim().toLowerCase();
+    var want = state.status === 'pre' ? 'pre-token' : 'live';
     var rows = D.rows.filter(function (r) {
+      if (r.token_status !== want) return false;
       if (state.wlOnly && !r.watchlist) return false;
       if (state.cat !== 'All' && r.category !== state.cat) return false;
       if (q && r.name.toLowerCase().indexOf(q) < 0 && r.slug.toLowerCase().indexOf(q) < 0) return false;
@@ -120,6 +140,19 @@
     return rows;
   }
 
+  function statusCell(r) {
+    var td = document.createElement('td');
+    if (r.token_status === 'pre-token') {
+      td.appendChild(el('span', 'chip-pre', 'PRE-TOKEN'));
+    } else {
+      var chip = el('span', 'chip-live', 'LIVE · ' + (r.symbol || 'trades'));
+      td.appendChild(chip);
+      var sub = el('div', 'slug', 'already trades' + (r.mcap_usd != null ? ' · mcap ' + fmtShort(r.mcap_usd) : ''));
+      td.appendChild(sub);
+    }
+    return td;
+  }
+
   function renderBoard() {
     var rows = filteredRows();
     var body = $('#board-body');
@@ -128,40 +161,33 @@
       var tr = document.createElement('tr');
       if (r.slug === state.selectedSlug) tr.classList.add('selected');
       tr.dataset.slug = r.slug;
-      var cells = [
-        { t: String(r.rank), cls: '' },
-        { t: null, cls: '' },
-        { t: r.category, cls: '' },
-        { t: r.chain, cls: '' },
-        { t: fmtShort(r.tvl_usd), cls: 'num' },
-        { t: fmtShort(r.implied_value_usd), cls: 'num' },
-        { t: r.multiple.toFixed(4) + 'x', cls: 'num' },
-        { t: fmtPct(r.change_7d), cls: 'num' },
-        { t: r.age_days + 'd', cls: 'num' },
-        { t: r.watchlist ? '★' : '', cls: '' },
-      ];
-      cells.forEach(function (c, i) {
-        var td = document.createElement('td');
-        if (c.cls) td.className = c.cls;
-        if (i === 1) {
-          var nm = el('div', 'name', r.name);
-          var sl = el('div', 'slug', r.slug);
-          td.appendChild(nm);
-          td.appendChild(sl);
-        } else if (i === 7) {
-          var sp = el('span', r.change_7d >= 0 ? 'pos' : 'neg', c.t);
-          td.appendChild(sp);
-        } else if (i === 9) {
-          if (c.t) td.appendChild(el('span', 'wl', c.t));
-        } else {
-          td.textContent = c.t;
-        }
-        tr.appendChild(td);
-      });
+      function tdNum(t) { var td = document.createElement('td'); td.className = 'num'; td.textContent = t; return td; }
+      function tdText(t) { var td = document.createElement('td'); td.textContent = t; return td; }
+      tr.appendChild(tdText(String(r.rank)));
+      var nameTd = document.createElement('td');
+      nameTd.appendChild(el('div', 'name', r.name));
+      nameTd.appendChild(el('div', 'slug', r.slug));
+      tr.appendChild(nameTd);
+      tr.appendChild(statusCell(r));
+      tr.appendChild(tdText(r.category));
+      tr.appendChild(tdText(r.chain));
+      tr.appendChild(tdNum(fmtShort(r.tvl_usd)));
+      tr.appendChild(tdNum(fmtShort(r.implied_value_usd)));
+      tr.appendChild(tdNum(r.multiple.toFixed(4) + 'x'));
+      var chg = document.createElement('td');
+      chg.className = 'num';
+      chg.appendChild(el('span', r.change_7d >= 0 ? 'pos' : 'neg', fmtPct(r.change_7d)));
+      tr.appendChild(chg);
+      tr.appendChild(tdNum(r.age_days + 'd'));
+      var wl = document.createElement('td');
+      if (r.watchlist) wl.appendChild(el('span', 'wl', '★'));
+      tr.appendChild(wl);
       tr.addEventListener('click', function () { openDrawer(r.slug); });
       body.appendChild(tr);
     });
-    $('#board-count').textContent = rows.length + ' of ' + D.rows.length + ' rows';
+    var total = state.status === 'pre' ? PRE_N : LIVE_N;
+    var label = state.status === 'pre' ? 'pre-token' : 'live-token';
+    $('#board-count').textContent = rows.length + ' of ' + total + ' ' + label + ' rows · ' + D.rows.length + ' total';
   }
 
   document.querySelectorAll('#board-table th').forEach(function (th) {
@@ -277,45 +303,83 @@
   function rowBySlug(slug) {
     return D.rows.find(function (r) { return r.slug === slug; });
   }
+  function drow(body, label, value, cls) {
+    var d = el('div', 'd-row');
+    d.appendChild(el('span', '', label));
+    d.appendChild(el('span', cls || '', value));
+    body.appendChild(d);
+  }
+  function renderDrawer() {
+    var r = rowBySlug(state.selectedSlug);
+    if (!r) return;
+    var body = $('#drawer-body');
+    body.innerHTML = '';
+    document.querySelectorAll('#drawer-tabs button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.dtab === state.dtab);
+    });
+    body.appendChild(el('h2', '', '#' + r.rank + ' ' + r.name));
+    if (state.dtab === 'overview') {
+      drow(body, 'Slug', r.slug);
+      drow(body, 'Status', r.token_status === 'pre-token' ? 'PRE-TOKEN — no token yet' : 'LIVE — ' + (r.symbol || 'token') + ' already trades');
+      drow(body, 'Category', r.category);
+      drow(body, 'Chain', r.chain);
+      drow(body, 'TVL', fmtFull(r.tvl_usd));
+      drow(body, 'Implied value', fmtFull(r.implied_value_usd));
+      drow(body, 'Fitted multiple', r.multiple.toFixed(4) + 'x');
+      if (r.mcap_usd != null && r.tvl_usd > 0) {
+        drow(body, 'Actual multiple', (r.mcap_usd / r.tvl_usd).toFixed(4) + 'x');
+        drow(body, 'Actual mcap', fmtFull(r.mcap_usd));
+      } else if (r.token_status === 'live') {
+        drow(body, 'Actual multiple', 'trades — mcap not in snapshot');
+      } else {
+        drow(body, 'Actual multiple', 'unlaunched');
+      }
+      drow(body, '7d change', fmtPct(r.change_7d));
+      drow(body, 'Age', r.age_days + ' days');
+      drow(body, 'Watchlist', r.watchlist ? 'yes' : 'no');
+      drow(body, 'Curve used', r.fit_curve + ' (' + r.fit_source + ')');
+    } else if (state.dtab === 'model') {
+      body.appendChild(el('p', 'hint', 'implied = TVL × base multiple × growth factor × age factor'));
+      drow(body, 'TVL', fmtFull(r.tvl_usd));
+      drow(body, 'Fitted multiple (raw)', r.fitted_multiple.toFixed(4) + 'x', 'warn');
+      drow(body, 'Base multiple (soft cap)', r.base_multiple.toFixed(4) + 'x');
+      if (r.fitted_multiple > 2) {
+        drow(body, 'Soft cap binds', 'raw ' + r.fitted_multiple.toFixed(4) + 'x → base ' + r.base_multiple.toFixed(4) + 'x', 'warn');
+      } else if (r.fitted_multiple < 0.05) {
+        drow(body, 'Soft floor binds', 'raw ' + r.fitted_multiple.toFixed(4) + 'x → base ' + r.base_multiple.toFixed(4) + 'x', 'warn');
+      } else {
+        drow(body, 'Soft cap', 'not binding — raw inside [0.05, 2.00]');
+      }
+      drow(body, 'Growth factor', r.growth_factor.toFixed(4) + 'x', r.growth_factor >= 1 ? 'good' : '');
+      drow(body, '  from 7d change', fmtPct(r.change_7d) + ' → 1 + clamp(7d, −60, 120)/100 × 0.5');
+      drow(body, 'Age factor', r.age_factor.toFixed(4) + 'x');
+      drow(body, '  from age', r.age_days + ' days → 0.6 + min(age, 1095)/1095 × 0.4');
+      drow(body, 'Implied value', fmtFull(r.implied_value_usd));
+      drow(body, 'Check', fmtShort(r.tvl_usd) + ' × ' + r.base_multiple.toFixed(4) + ' × ' + r.growth_factor.toFixed(4) + ' × ' + r.age_factor.toFixed(4));
+      var fit = D.fits.find(function (f) { return f.curve === r.fit_curve; });
+      if (fit) {
+        drow(body, 'Curve', fit.curve + ' (n=' + fit.n + ', R²=' + fit.r2.toFixed(4) + ')');
+        drow(body, '  log10(mcap)', 'a=' + fit.a.toFixed(3) + ' b=' + fit.b.toFixed(3) + ' c=' + fit.c.toFixed(3));
+      }
+      body.appendChild(el('p', 'hint', 'Holdout check: 5-fold median APE ' + D.validation.overall.medianApePct.toFixed(1) + '%, only ' + D.validation.overall.within25Pct.toFixed(1) + '% within ±25% — TVL alone explains ~22% of log mcap variance. Treat the multiple as a screening signal, not a price.'));
+    } else {
+      body.appendChild(el('h2', '', 'Farm plan — 6 steps, netted'));
+      var ol = document.createElement('ol');
+      r.farm_steps.forEach(function (step, i) {
+        var li = document.createElement('li');
+        li.textContent = step;
+        if (i === 5) li.classList.add('verdict');
+        ol.appendChild(li);
+      });
+      body.appendChild(ol);
+    }
+  }
   function openDrawer(slug) {
     var r = rowBySlug(slug);
     if (!r) return;
     state.selectedSlug = slug;
-    var body = $('#drawer-body');
-    body.innerHTML = '';
-    body.appendChild(el('h2', '', '#' + r.rank + ' ' + r.name));
-    function drow(label, value, cls) {
-      var d = el('div', 'd-row');
-      d.appendChild(el('span', '', label));
-      var v = el('span', cls || '', value);
-      d.appendChild(v);
-      body.appendChild(d);
-    }
-    drow('Slug', r.slug);
-    drow('Category', r.category);
-    drow('Chain', r.chain);
-    drow('TVL', fmtFull(r.tvl_usd));
-    drow('Implied value', fmtFull(r.implied_value_usd));
-    drow('Fitted multiple', r.multiple.toFixed(4) + 'x');
-    if (r.mcap_usd != null && r.tvl_usd > 0) {
-      drow('Actual multiple', (r.mcap_usd / r.tvl_usd).toFixed(4) + 'x');
-      drow('Actual mcap', fmtFull(r.mcap_usd));
-    } else {
-      drow('Actual multiple', 'unlaunched');
-    }
-    drow('7d change', fmtPct(r.change_7d));
-    drow('Age', r.age_days + ' days');
-    drow('Watchlist', r.watchlist ? 'yes' : 'no');
-    drow('Curve used', r.fit_curve + ' (' + r.fit_source + ')');
-    body.appendChild(el('h2', '', 'Farm plan — 6 steps, netted'));
-    var ol = document.createElement('ol');
-    r.farm_steps.forEach(function (step, i) {
-      var li = document.createElement('li');
-      li.textContent = step;
-      if (i === 5) li.classList.add('verdict');
-      ol.appendChild(li);
-    });
-    body.appendChild(ol);
+    state.dtab = 'overview';
+    renderDrawer();
     $('#drawer').classList.add('open');
     renderBoard();
   }
@@ -324,6 +388,12 @@
     state.selectedSlug = null;
     renderBoard();
   }
+  document.querySelectorAll('#drawer-tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.dtab = b.dataset.dtab;
+      renderDrawer();
+    });
+  });
   $('#drawer-close').addEventListener('click', closeDrawer);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') closeDrawer();

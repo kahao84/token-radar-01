@@ -1,10 +1,12 @@
-// Token Radar radar-3 — entry point.
+// Token Radar radar-4 — entry point.
 //
 // Usage: node main.ts [snapshot.json] [out-dir]
 // Defaults: ../token-radar-01-kit/input/snapshot.json and ./out
 // Reads the DefiLlama snapshot, builds the 200-row board with the fitted
-// radar-3 model, copies the dashboard into out/, and writes dossier.json
-// with the kit's buildDossier helper (dossier is always written last).
+// radar-4 model (pre-token / live-token split, three visible pricing
+// factors, square-root soft clamp), copies the dashboard into out/, and
+// writes dossier.json with the kit's buildDossier helper (dossier is
+// always written last).
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -60,9 +62,9 @@ writeFileSync(join(outDir, 'dossier.json'), dossier);
 
 // Summary for the build log.
 const fmt = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
-console.log(`radar-3 build OK — ${rows.length} rows, ${meta.protocols} protocols, control group ${meta.controlN} launched`);
-console.log(`#1 ${kpis.topName} — implied ${fmt(kpis.topImpliedUsd)}`);
-console.log(`median fitted multiple ${kpis.medianMultiple.toFixed(4)}x; global R2 ${kpis.globalR2.toFixed(4)}; ${meta.categoriesFitted} category curves`);
+console.log(`radar-4 build OK — ${rows.length} rows (${kpis.preTokenN} pre-token, ${kpis.liveTokenN} live), ${meta.protocols} protocols, control group ${meta.controlN} launched`);
+console.log(`#1 pre-token ${kpis.topPreTokenName} — implied ${fmt(kpis.topPreTokenImpliedUsd)}; #1 live ${kpis.topLiveName} — implied ${fmt(kpis.topLiveImpliedUsd)}`);
+console.log(`median fitted multiple ${kpis.medianMultiple.toFixed(4)}x; soft cap binds on ${kpis.softCappedN} rows (raw up to ${kpis.maxFittedMultiple.toFixed(4)}x), soft floor on ${kpis.softFlooredN}; global R2 ${kpis.globalR2.toFixed(4)}; ${meta.categoriesFitted} category curves`);
 console.log(`out-of-sample: median APE ${validation.overall.medianApePct.toFixed(2)}%, within ±25% ${validation.overall.within25Pct.toFixed(2)}% (n=${validation.overall.n})`);
 for (const f of validation.folds) {
   console.log(`  fold ${f.fold}: n=${f.n} median APE ${f.medianApePct.toFixed(2)}% within ±25% ${f.within25Pct.toFixed(2)}%`);

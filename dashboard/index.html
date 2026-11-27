@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar — radar-3 fitted launch pricing</title>
+<title>Token Radar — radar-4 fitted launch pricing</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="topbar">
   <div>
-    <h1>TOKEN RADAR <span class="dim">/ radar-3 · fitted launch pricing</span></h1>
+    <h1>TOKEN RADAR <span class="dim">/ radar-4 · fitted launch pricing</span></h1>
     <div class="sub" id="meta-line">loading…</div>
   </div>
   <div class="top-right" id="model-tag">radar-3</div>
@@ -25,6 +25,10 @@
 
 <main>
   <section id="view-board" class="view active">
+    <div class="status-tabs" role="tablist" aria-label="Token status">
+      <button data-status="pre" class="active">Pre-token <span id="pre-count"></span></button>
+      <button data-status="live">Live token <span id="live-count"></span></button>
+    </div>
     <div class="controls">
       <input id="q" type="search" placeholder="filter by name or slug…" autocomplete="off">
       <select id="cat-filter" aria-label="Category filter"></select>
@@ -37,6 +41,7 @@
           <tr>
             <th data-key="rank">#</th>
             <th data-key="name">Protocol</th>
+            <th data-key="token_status">Status</th>
             <th data-key="category">Category</th>
             <th data-key="chain">Chain</th>
             <th data-key="tvl_usd" class="num">TVL</th>
@@ -50,10 +55,29 @@
         <tbody id="board-body"></tbody>
       </table>
     </div>
-    <p class="hint">Click a row for the detail drawer: fitted vs actual multiple and the 6-step netted farm plan. Click a column header to sort.</p>
+    <p class="hint">Pre-token is the launch radar: protocols with no token yet, ranked by implied value. Live token rows are set aside in their own tab — their tokens already trade. Click a row for the detail drawer (Overview / Model / Farm). Click a column header to sort.</p>
   </section>
 
   <section id="view-curve" class="view">
+    <div class="formula">
+      <h2>Model — how the price is built</h2>
+      <p>Implied value = TVL × base multiple × growth factor × age factor. The base
+      multiple comes from a fitted curve; growth and age are separate, visible
+      factors — not hidden inside the fit.</p>
+      <pre>log10(mcap) = a + b·x + c·x²,   x = log10(TVL)          (fitted per curve)
+fitted multiple  = 10 ^ (fitted log10(mcap) − log10(TVL))
+base multiple    = soft clamp of the fitted multiple to [0.05, 2.00]
+                   (logarithmic compression outside the band: each further
+                   10x of the raw value only adds a fixed increment, so
+                   values stay distinct and ordered instead of piling onto
+                   one number)
+growth factor    = 1 + clamp(change_7d, −60, 120) / 100 × 0.5
+age factor       = 0.6 + min(age_days, 1095) / 1095 × 0.4</pre>
+      <p>Token status: a protocol is <b>live</b> when the snapshot carries a token
+      symbol (or a market cap). Market cap alone misses tokens: the snapshot
+      leaves mcap null for BNB, AAVE, UNI, COMP, MORPHO and SPK. Every row
+      shows its three factors in the detail drawer's Model tab.</p>
+    </div>
     <div class="controls">
       <label>Curve
         <select id="curve-select" aria-label="Curve selector"></select>
@@ -85,6 +109,11 @@
 
 <aside id="drawer" aria-label="Protocol detail">
   <button id="drawer-close" aria-label="Close detail">✕</button>
+  <div id="drawer-tabs" role="tablist" aria-label="Detail sections">
+    <button data-dtab="overview" class="active">Overview</button>
+    <button data-dtab="model">Model</button>
+    <button data-dtab="farm">Farm</button>
+  </div>
   <div id="drawer-body"></div>
 </aside>
 

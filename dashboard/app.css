@@ -1,4 +1,4 @@
-/* Token Radar radar-3 — dark terminal theme. No external resources. */
+/* Token Radar radar-4 — dark terminal theme. No external resources. */
 :root {
   --bg: #0a0e0a;
   --panel: #10160f;
@@ -41,7 +41,7 @@ h1 .dim { color: var(--dim); font-size: 13px; letter-spacing: 0; }
 }
 #kpis {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 10px;
   padding: 14px 20px;
 }
@@ -70,6 +70,38 @@ h1 .dim { color: var(--dim); font-size: 13px; letter-spacing: 0; }
   cursor: pointer;
 }
 .tabs button.active { background: var(--panel2); color: var(--green); border-color: var(--green); }
+.status-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.status-tabs button {
+  background: var(--panel);
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+}
+.status-tabs button.active { background: var(--green); color: #04140b; border-color: var(--green); }
+.chip-pre { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--green); color: var(--green); font-size: 11px; letter-spacing: .04em; }
+.chip-live { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--amber); color: var(--amber); font-size: 11px; letter-spacing: .04em; }
+.formula { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 16px 18px; margin-bottom: 14px; }
+.formula h2 { margin: 0 0 8px; }
+.formula p { margin: 8px 0; color: var(--dim); font-size: 13px; line-height: 1.55; }
+.formula pre { font: 12.5px/1.65 var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; }
+#drawer-tabs { display: flex; gap: 6px; margin: 10px 0 12px; }
+#drawer-tabs button {
+  background: var(--panel2);
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+}
+#drawer-tabs button.active { background: var(--green); color: #04140b; border-color: var(--green); }
+#drawer .warn { color: var(--amber); }
+#drawer .good { color: var(--green); }
 main { padding: 0 20px 30px; }
 .view { display: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 0 4px 4px 4px; padding: 14px; }
 .view.active { display: block; }
@@ -134,6 +166,9 @@ h2:first-child { margin-top: 0; }
 #drawer ol { padding-left: 20px; }
 #drawer li { margin: 8px 0; font-size: 13px; line-height: 1.55; }
 #drawer .verdict { color: var(--amber); }
+@media (max-width: 1100px) {
+  #kpis { grid-template-columns: repeat(3, 1fr); }
+}
 @media (max-width: 900px) {
   #kpis { grid-template-columns: repeat(2, 1fr); }
 }
